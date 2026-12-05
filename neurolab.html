@@ -1,0 +1,1539 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#070B14" />
+  <title>NeuroLab — مختبر الدماغ وسرعة البديهة</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"SF Pro Arabic"', '"Noto Sans Arabic"', '"Segoe UI"', 'Inter', 'system-ui', 'sans-serif'],
+            mono: ['"SF Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --bg-app: #070B14;
+      --bg-surface: rgba(15, 23, 42, 0.72);
+      --bg-card: rgba(20, 30, 52, 0.78);
+      --border-subtle: rgba(148, 163, 184, 0.14);
+      --text-primary: #F8FAFC;
+      --text-secondary: #94A3B8;
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    html:not(.dark) {
+      --bg-app: #F1F5F9;
+      --bg-surface: rgba(255, 255, 255, 0.85);
+      --bg-card: rgba(255, 255, 255, 0.92);
+      --border-subtle: rgba(15, 23, 42, 0.09);
+      --text-primary: #0F172A;
+      --text-secondary: #475569;
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      background: var(--bg-app);
+      color: var(--text-primary);
+      font-family: "SF Pro Arabic", "Noto Sans Arabic", "Segoe UI", Inter, system-ui, sans-serif;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    /* Ambient Mesh Background */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .ambient-orb {
+      position: absolute;
+      border-radius: 9999px;
+      filter: blur(80px);
+      opacity: 0.28;
+      animation: floatOrb 12s ease-in-out infinite alternate;
+    }
+    html:not(.dark) .ambient-orb {
+      opacity: 0.16;
+    }
+    @keyframes floatOrb {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(24px, -28px) scale(1.12); }
+    }
+
+    /* Mobile Shell Container */
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 440px;
+      height: 100dvh;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-surface);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border-inline: 1px solid var(--border-subtle);
+      overflow: hidden;
+    }
+
+    @media (max-width: 480px) {
+      .app-shell {
+        max-width: 100%;
+        border-inline: none;
+      }
+    }
+
+    /* Glass Cards */
+    .glass-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      transition: transform 0.22s var(--spring), border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+    .glass-card-interactive:active {
+      transform: scale(0.97);
+    }
+
+    /* View Stack & Page Transitions */
+    .views-stage {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      width: 100%;
+    }
+
+    .app-view {
+      position: absolute;
+      inset: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 12px 16px 104px 16px;
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+      will-change: transform, opacity;
+      transition: transform 0.42s var(--spring), opacity 0.34s ease, visibility 0.42s;
+      scrollbar-width: none;
+    }
+    .app-view::-webkit-scrollbar {
+      display: none;
+    }
+
+    .app-view.view-active {
+      opacity: 1;
+      pointer-events: auto;
+      visibility: visible;
+      transform: translate3d(0, 0, 0) scale(1);
+      z-index: 10;
+    }
+
+    /* Transition Mode: SLIDE (RTL native push/pop) */
+    .mode-slide .app-view.pos-next {
+      transform: translate3d(-42%, 0, 0) scale(0.96);
+      opacity: 0;
+    }
+    .mode-slide .app-view.pos-prev {
+      transform: translate3d(32%, 0, 0) scale(0.94);
+      opacity: 0;
+    }
+
+    /* Transition Mode: ZOOM (Hero scale) */
+    .mode-zoom .app-view.pos-next {
+      transform: scale(0.86);
+      opacity: 0;
+    }
+    .mode-zoom .app-view.pos-prev {
+      transform: scale(1.08);
+      opacity: 0;
+    }
+
+    /* Transition Mode: FADE-LIFT */
+    .mode-fade .app-view.pos-next {
+      transform: translate3d(0, 28px, 0);
+      opacity: 0;
+    }
+    .mode-fade .app-view.pos-prev {
+      transform: translate3d(0, -18px, 0);
+      opacity: 0;
+    }
+
+    /* Staggered Home Card Entrance */
+    .view-active .stagger-item {
+      animation: staggerIn 0.48s var(--spring) both;
+    }
+    .view-active .stagger-item:nth-child(1) { animation-delay: 0.03s; }
+    .view-active .stagger-item:nth-child(2) { animation-delay: 0.08s; }
+    .view-active .stagger-item:nth-child(3) { animation-delay: 0.13s; }
+    .view-active .stagger-item:nth-child(4) { animation-delay: 0.18s; }
+    @keyframes staggerIn {
+      from { opacity: 0; transform: translateY(14px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* Pulse Ring */
+    @keyframes pulseRing {
+      0% { transform: scale(0.92); opacity: 0.65; }
+      70% { transform: scale(1.22); opacity: 0; }
+      100% { transform: scale(1.22); opacity: 0; }
+    }
+    .pulse-ring {
+      animation: pulseRing 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+
+    /* Reaction Pad States */
+    .reaction-pad {
+      transition: background-color 0.15s ease, transform 0.14s var(--spring), box-shadow 0.2s ease;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .reaction-pad:active {
+      transform: scale(0.985);
+    }
+
+    /* Memory Countdown Bar */
+    .memory-progress-bar {
+      transition: width linear;
+    }
+
+    /* Floating Bottom Navigation */
+    .bottom-nav {
+      position: absolute;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 14px;
+      right: 14px;
+      z-index: 30;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.38);
+    }
+
+    .nav-btn {
+      position: relative;
+      transition: color 0.25s ease, transform 0.2s var(--spring);
+    }
+    .nav-btn:active {
+      transform: scale(0.9);
+    }
+    .nav-btn.nav-active {
+      color: #38BDF8;
+    }
+    html:not(.dark) .nav-btn.nav-active {
+      color: #0284C7;
+    }
+    .nav-btn.nav-active .nav-pill {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .nav-pill {
+      position: absolute;
+      inset: 4px 6px;
+      border-radius: 14px;
+      background: rgba(56, 189, 248, 0.14);
+      opacity: 0;
+      transform: scale(0.75);
+      transition: opacity 0.25s ease, transform 0.3s var(--spring);
+      z-index: -1;
+    }
+
+    /* Fact Accordion */
+    .fact-body {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.32s var(--spring);
+    }
+    .fact-card.open .fact-body {
+      grid-template-rows: 1fr;
+    }
+    .fact-inner {
+      overflow: hidden;
+    }
+    .fact-card.open .fact-chevron {
+      transform: rotate(180deg);
+    }
+    .fact-chevron {
+      transition: transform 0.28s var(--spring);
+    }
+
+    /* Modal Backdrop */
+    .modal-overlay {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.24s ease;
+    }
+    .modal-overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .modal-box {
+      transform: scale(0.92) translateY(12px);
+      transition: transform 0.28s var(--spring);
+    }
+    .modal-overlay.show .modal-box {
+      transform: scale(1) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <!-- Ambient Background Orbs -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb w-72 h-72 bg-cyan-500 -top-20 -right-20"></div>
+    <div class="ambient-orb w-80 h-80 bg-indigo-600 bottom-10 -left-24" style="animation-delay: -4s;"></div>
+    <div class="ambient-orb w-60 h-60 bg-emerald-500 top-1/2 left-1/3" style="animation-delay: -8s;"></div>
+  </div>
+
+  <!-- Main Mobile Shell -->
+  <div id="appShell" class="app-shell mode-slide">
+
+    <!-- Top Header -->
+    <header class="shrink-0 px-4 pt-3 pb-2.5 flex items-center justify-between border-b border-slate-400/10 z-20">
+      <div class="flex items-center gap-2.5">
+        <button id="headerBackBtn" type="button" aria-label="العودة للرئيسية"
+          class="hidden w-9 h-9 rounded-xl glass-card flex items-center justify-center text-slate-300 dark:text-slate-200 hover:border-cyan-400/40 active:scale-90 transition">
+          <i data-lucide="chevron-right" class="w-5 h-5"></i>
+        </button>
+        <div id="brandBadge" class="relative w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+          <i data-lucide="brain-circuit" class="w-5 h-5 text-white"></i>
+          <span class="pulse-ring absolute inset-0 rounded-xl border-2 border-cyan-400"></span>
+        </div>
+        <div>
+          <h1 id="headerTitle" class="text-base font-bold leading-tight tracking-tight">NeuroLab</h1>
+          <p id="headerSubtitle" class="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">مختبر الدماغ وسرعة البديهة</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <button id="soundToggleBtn" type="button" aria-label="تبديل الصوت"
+          class="w-9 h-9 rounded-xl glass-card flex items-center justify-center text-slate-600 dark:text-slate-300 hover:border-cyan-400/40 active:scale-90 transition">
+          <i id="soundIcon" data-lucide="volume-2" class="w-4 h-4"></i>
+        </button>
+        <button id="themeToggleBtn" type="button" aria-label="تبديل المظهر"
+          class="w-9 h-9 rounded-xl glass-card flex items-center justify-center text-slate-600 dark:text-slate-300 hover:border-cyan-400/40 active:scale-90 transition">
+          <i id="themeIcon" data-lucide="sun" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Views Stage -->
+    <main class="views-stage">
+
+      <!-- ==================== VIEW 1: HOME HUB ==================== -->
+      <section id="view-home" class="app-view view-active" data-view="home">
+        <!-- Session Stats Strip -->
+        <div class="glass-card rounded-2xl p-3.5 mb-3.5">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+              <i data-lucide="activity" class="w-3.5 h-3.5 text-cyan-400"></i>
+              ملخص أدائك الحالي
+            </span>
+            <span id="homeTestsBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-500 dark:text-cyan-300 font-semibold">0 اختبارات</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="rounded-xl bg-slate-500/10 py-2 px-1.5">
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">أسرع استجابة</div>
+              <div id="homeBestReaction" class="text-sm font-bold font-mono mt-0.5 text-emerald-500 dark:text-emerald-400">—</div>
+            </div>
+            <div class="rounded-xl bg-slate-500/10 py-2 px-1.5">
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">أعلى ذاكرة</div>
+              <div id="homeBestMemory" class="text-sm font-bold font-mono mt-0.5 text-violet-500 dark:text-violet-400">—</div>
+            </div>
+            <div class="rounded-xl bg-slate-500/10 py-2 px-1.5">
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">نقاط ستروب</div>
+              <div id="homeBestStroop" class="text-sm font-bold font-mono mt-0.5 text-amber-500 dark:text-amber-400">—</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Transition Style Switcher -->
+        <div class="glass-card rounded-2xl p-3 mb-4 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 shrink-0">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-cyan-400"></i>
+            <span>حركة التنقل:</span>
+          </div>
+          <div class="flex items-center gap-1 bg-slate-500/10 p-1 rounded-xl" role="group" aria-label="نمط حركة التنقل">
+            <button type="button" data-transition="slide" class="trans-pill px-2.5 py-1 rounded-lg text-[11px] font-bold transition bg-cyan-500 text-white shadow">انزلاق</button>
+            <button type="button" data-transition="zoom" class="trans-pill px-2.5 py-1 rounded-lg text-[11px] font-bold transition text-slate-500 dark:text-slate-400">تكبير</button>
+            <button type="button" data-transition="fade" class="trans-pill px-2.5 py-1 rounded-lg text-[11px] font-bold transition text-slate-500 dark:text-slate-400">تلاشي</button>
+          </div>
+        </div>
+
+        <!-- Feature Cards List -->
+        <div class="space-y-3">
+          <!-- Card 1: Reaction -->
+          <button type="button" data-nav="reaction" class="stagger-item w-full text-right glass-card glass-card-interactive rounded-2xl p-4 flex items-center gap-3.5 hover:border-emerald-400/40 group">
+            <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shrink-0 shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition">
+              <i data-lucide="zap" class="w-6 h-6 text-white"></i>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-bold">اختبار سرعة الاستجابة</h2>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 dark:text-emerald-300 font-semibold">ms</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">قِس سرعة ردة فعلك البصرية بالملي ثانية وقارنها بالمتوسط البشري.</p>
+            </div>
+            <i data-lucide="chevron-left" class="w-5 h-5 text-slate-400 group-hover:-translate-x-1 transition shrink-0"></i>
+          </button>
+
+          <!-- Card 2: Memory Span -->
+          <button type="button" data-nav="memory" class="stagger-item w-full text-right glass-card glass-card-interactive rounded-2xl p-4 flex items-center gap-3.5 hover:border-violet-400/40 group">
+            <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-600 flex items-center justify-center shrink-0 shadow-lg shadow-violet-500/20 group-hover:scale-105 transition">
+              <i data-lucide="grid-3x3" class="w-6 h-6 text-white"></i>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-bold">تحدي الذاكرة الرقمية</h2>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-500 dark:text-violet-300 font-semibold">قانون ميلر</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">احفظ تسلسل الأرقام المتزايد واكتشف سعة ذاكرتك قصيرة المدى.</p>
+            </div>
+            <i data-lucide="chevron-left" class="w-5 h-5 text-slate-400 group-hover:-translate-x-1 transition shrink-0"></i>
+          </button>
+
+          <!-- Card 3: Stroop Focus -->
+          <button type="button" data-nav="stroop" class="stagger-item w-full text-right glass-card glass-card-interactive rounded-2xl p-4 flex items-center gap-3.5 hover:border-amber-400/40 group">
+            <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center shrink-0 shadow-lg shadow-amber-500/20 group-hover:scale-105 transition">
+              <i data-lucide="eye" class="w-6 h-6 text-white"></i>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-bold">تحدي التركيز (ستروب)</h2>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 font-semibold">20 ثانية</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">اختبر قدرتك على فصل لون الكلمة عن معناها في اختبار علمي ممتع.</p>
+            </div>
+            <i data-lucide="chevron-left" class="w-5 h-5 text-slate-400 group-hover:-translate-x-1 transition shrink-0"></i>
+          </button>
+
+          <!-- Card 4: Science & Analytics -->
+          <button type="button" data-nav="science" class="stagger-item w-full text-right glass-card glass-card-interactive rounded-2xl p-4 flex items-center gap-3.5 hover:border-cyan-400/40 group">
+            <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shrink-0 shadow-lg shadow-cyan-500/20 group-hover:scale-105 transition">
+              <i data-lucide="bar-chart-3" class="w-6 h-6 text-white"></i>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-bold">التحليل العلمي والإحصائيات</h2>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 font-semibold">بيانات حقيقية</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">رسم بياني يقارن نتائجك بالمعايير العلمية وحقائق موثقة عن الأعصاب.</p>
+            </div>
+            <i data-lucide="chevron-left" class="w-5 h-5 text-slate-400 group-hover:-translate-x-1 transition shrink-0"></i>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: REACTION TEST ==================== -->
+      <section id="view-reaction" class="app-view pos-next" data-view="reaction">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-base font-bold">اختبار سرعة الاستجابة</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">اضغط فور تحوّل الشاشة إلى اللون الأخضر</p>
+          </div>
+          <div class="text-left">
+            <div class="text-[10px] text-slate-500 dark:text-slate-400">متوسط الجلسة</div>
+            <div id="reactionAvgText" class="text-sm font-bold font-mono text-cyan-500 dark:text-cyan-400">—</div>
+          </div>
+        </div>
+
+        <!-- Interactive Reaction Pad -->
+        <button id="reactionPad" type="button"
+          class="reaction-pad w-full h-72 rounded-3xl flex flex-col items-center justify-center p-6 text-center text-white shadow-xl bg-gradient-to-br from-indigo-600 to-cyan-600 border border-white/15">
+          <div id="reactionIconWrap" class="w-16 h-16 rounded-2xl bg-white/15 flex items-center justify-center mb-3 backdrop-blur-sm">
+            <i data-lucide="zap" class="w-8 h-8 text-white"></i>
+          </div>
+          <div id="reactionMainText" class="text-2xl font-extrabold tracking-tight">اضغط للبدء</div>
+          <div id="reactionSubText" class="text-xs text-white/85 mt-1.5 max-w-xs leading-relaxed">
+            سيظهر اللون الأحمر أولاً، انتظر حتى يتحول للأخضر ثم اضغط بأسرع ما يمكن.
+          </div>
+          <div id="reactionTierBadge" class="hidden mt-3 px-3 py-1 rounded-full bg-black/25 text-xs font-bold backdrop-blur-sm"></div>
+        </button>
+
+        <!-- Recent Attempts -->
+        <div class="glass-card rounded-2xl p-3.5 mt-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">آخر المحاولات</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">المتوسط البشري: 250 ms</span>
+          </div>
+          <div id="reactionChips" class="flex flex-wrap gap-1.5 min-h-[28px] items-center">
+            <span class="text-xs text-slate-400">لم تُسجّل محاولات بعد — ابدأ الآن!</span>
+          </div>
+        </div>
+
+        <!-- Scientific Mini-Note -->
+        <div class="glass-card rounded-2xl p-3.5 mt-3 flex items-start gap-2.5">
+          <i data-lucide="info" class="w-4 h-4 text-cyan-400 shrink-0 mt-0.5"></i>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+            علمياً، يتراوح متوسط الاستجابة البصرية بين <strong class="text-slate-700 dark:text-slate-200">200–300 مللي ثانية</strong>، وتُعد أي استجابة أسرع من <strong class="text-slate-700 dark:text-slate-200">100 مللي ثانية</strong> انطلاقاً مبكراً في سباقات ألعاب القوى.
+          </p>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: MEMORY SPAN ==================== -->
+      <section id="view-memory" class="app-view pos-next" data-view="memory">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-base font-bold">تحدي الذاكرة الرقمية</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">احفظ الرقم ثم أعد كتابته بدقة</p>
+          </div>
+          <div class="px-3 py-1 rounded-xl bg-violet-500/15 text-violet-500 dark:text-violet-300 text-xs font-bold">
+            المستوى <span id="memoryLevelLabel" class="font-mono">1</span>
+          </div>
+        </div>
+
+        <!-- Display Box -->
+        <div class="glass-card rounded-3xl p-5 text-center mb-3.5 min-h-[168px] flex flex-col items-center justify-center relative overflow-hidden">
+          <!-- Idle State -->
+          <div id="memoryIdleState" class="flex flex-col items-center">
+            <div class="w-12 h-12 rounded-2xl bg-violet-500/15 text-violet-400 flex items-center justify-center mb-2.5">
+              <i data-lucide="brain" class="w-6 h-6"></i>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-3 max-w-xs">
+              تبدأ بـ 3 أرقام ويزيد رقم واحد في كل مستوى. متوسط الذاكرة القصيرة لدى البشر هو <strong class="text-violet-400">7 ± 2</strong> خانات.
+            </p>
+            <button id="memoryStartBtn" type="button"
+              class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-600 text-white text-sm font-bold shadow-lg shadow-violet-500/25 active:scale-95 transition">
+              ابدأ التحدي
+            </button>
+          </div>
+
+          <!-- Showing Number State -->
+          <div id="memoryShowState" class="hidden w-full">
+            <div class="text-xs text-slate-400 mb-2">احفظ هذا الرقم جيداً</div>
+            <div id="memoryTargetDisplay" dir="ltr" class="text-3xl sm:text-4xl font-extrabold font-mono tracking-[0.22em] text-violet-500 dark:text-violet-300 mb-4 select-none"></div>
+            <div class="w-full h-2 rounded-full bg-slate-500/20 overflow-hidden">
+              <div id="memoryProgressBar" class="memory-progress-bar h-full bg-gradient-to-r from-violet-500 to-cyan-400 rounded-full w-full"></div>
+            </div>
+          </div>
+
+          <!-- Input State -->
+          <div id="memoryInputState" class="hidden w-full">
+            <div class="text-xs text-slate-400 mb-2">أدخل الرقم الذي شاهدته (<span id="memoryExpectedLen" class="font-mono font-bold">3</span> خانات)</div>
+            <div id="memoryUserDisplay" dir="ltr" class="min-h-[48px] px-4 py-2 rounded-2xl bg-slate-500/10 border border-violet-500/30 text-2xl font-extrabold font-mono tracking-[0.2em] flex items-center justify-center text-slate-800 dark:text-white">
+              <span class="text-slate-400 text-base font-sans tracking-normal">...</span>
+            </div>
+          </div>
+
+          <!-- Feedback State -->
+          <div id="memoryFeedbackState" class="hidden w-full">
+            <div id="memoryFeedbackBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold mb-2"></div>
+            <div id="memoryCompareBox" class="space-y-1.5 my-2 text-xs"></div>
+            <p id="memoryScientificNote" class="text-[11px] text-slate-500 dark:text-slate-400 mb-3"></p>
+            <button id="memoryActionBtn" type="button"
+              class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-600 text-white text-sm font-bold shadow-lg active:scale-95 transition">
+              المستوى التالي
+            </button>
+          </div>
+        </div>
+
+        <!-- Touch-Friendly Mobile Keypad -->
+        <div id="memoryKeypad" class="grid grid-cols-3 gap-2 opacity-40 pointer-events-none transition-opacity" dir="ltr">
+          <button type="button" data-digit="1" class="key-btn glass-card rounded-2xl py-3.5 text-lg font-bold font-mono active:scale-95">1</button>
+          <button type="button" data-digit="2" class="key-btn glass-card rounded-2xl py-3.5 text-lg font-bold font-mono active:scale-95">2</button>
+          <button type="button" data-digit="3" class="key-btn glass-card rounded-2xl py-3.5 text-lg font-bold font-mono active:scale-95">3</button>
+          <button type="button" data-digit="4" class="key-btn glass-card rounded-2xl py-3.5 text-lg font-bold font-mono active:scale-95">4</button>
+          <button type="button" data-digit="5" class="key-btn glass-card rounded-2xl py-3.5 text-lg font-bold font-mono active:scale-95">5</button>
+          <button type="button" data-digit="6" class="key-btn glass-card rounded-2xl py-3.5 text-lg font-bold font-mono active:scale-95">6</button>
+          <button type="button" data-digit="7" class="key-btn glass-card rounded-2xl py-3.5 text-lg font-bold font-mono active:scale-95">7</button>
+          <button type="button" data-digit="8" class="key-btn glass-card rounded-2xl py-3.5 text-lg font-bold font-mono active:scale-95">8</button>
+          <button type="button" data-digit="9" class="key-btn glass-card rounded-2xl py-3.5 text-lg font-bold font-mono active:scale-95">9</button>
+          <button id="memoryBackspaceBtn" type="button" aria-label="مسح" class="glass-card rounded-2xl py-3.5 flex items-center justify-center text-rose-400 active:scale-95">
+            <i data-lucide="delete" class="w-5 h-5"></i>
+          </button>
+          <button type="button" data-digit="0" class="key-btn glass-card rounded-2xl py-3.5 text-lg font-bold font-mono active:scale-95">0</button>
+          <button id="memorySubmitBtn" type="button" aria-label="تأكيد" class="rounded-2xl py-3.5 bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold flex items-center justify-center active:scale-95">
+            <i data-lucide="check" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: STROOP FOCUS ==================== -->
+      <section id="view-stroop" class="app-view pos-next" data-view="stroop">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-base font-bold">تحدي التركيز (تأثير ستروب)</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">اختر <strong class="text-amber-500 dark:text-amber-400">لون الخط</strong> وتجاهل معنى الكلمة!</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <div class="px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300 text-xs font-bold font-mono">
+              <span id="stroopTimer">20</span>s
+            </div>
+            <div class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 text-xs font-bold font-mono">
+              <span id="stroopScore">0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stroop Stage Card -->
+        <div class="glass-card rounded-3xl p-6 text-center min-h-[210px] flex flex-col items-center justify-center mb-4 relative overflow-hidden">
+          <!-- Idle -->
+          <div id="stroopIdleState" class="flex flex-col items-center">
+            <div class="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center mb-2.5">
+              <i data-lucide="eye" class="w-6 h-6"></i>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-4 max-w-xs leading-relaxed">
+              تظهر كلمة لون بلون خط مختلف (مثلاً كلمة "أحمر" مكتوبة باللون الأزرق). اضغط على زر <strong class="text-slate-700 dark:text-slate-200">لون الخط</strong> بأسرع ما يمكن خلال 20 ثانية.
+            </p>
+            <button id="stroopStartBtn" type="button"
+              class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-white text-sm font-bold shadow-lg shadow-amber-500/25 active:scale-95 transition">
+              ابدأ التحدي
+            </button>
+          </div>
+
+          <!-- Playing -->
+          <div id="stroopPlayState" class="hidden w-full flex flex-col items-center">
+            <div class="w-full h-1.5 rounded-full bg-slate-500/20 overflow-hidden mb-5">
+              <div id="stroopTimeBar" class="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-1000 linear w-full"></div>
+            </div>
+            <div id="stroopWord" class="text-5xl font-black tracking-wide mb-3 transition-transform duration-150">أزرق</div>
+            <div id="stroopStreakBadge" class="text-xs font-semibold text-slate-400">سلسلة صحيحة: 0</div>
+          </div>
+
+          <!-- Result -->
+          <div id="stroopResultState" class="hidden w-full flex flex-col items-center">
+            <div class="text-xs font-semibold text-amber-500 dark:text-amber-400 mb-1">انتهى الوقت!</div>
+            <div id="stroopFinalScore" class="text-4xl font-black font-mono mb-1">0</div>
+            <div id="stroopAccuracyText" class="text-xs text-slate-500 dark:text-slate-400 mb-3">الدقة: 0%</div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 max-w-xs mb-4 leading-relaxed">
+              يحدث التباطؤ لأن الدماغ يقرأ الكلمات تلقائياً أسرع من تمييز لون الحبر، وهو ما يُعرف علمياً بـ <strong>التداخل المعرفي (تأثير ستروب)</strong>.
+            </p>
+            <button id="stroopRestartBtn" type="button"
+              class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-white text-sm font-bold shadow-lg active:scale-95 transition">
+              جرّب مرة أخرى
+            </button>
+          </div>
+        </div>
+
+        <!-- 4 Color Buttons -->
+        <div id="stroopChoices" class="grid grid-cols-2 gap-2.5 opacity-40 pointer-events-none transition-opacity">
+          <button type="button" data-color="red" class="stroop-btn rounded-2xl py-4 font-bold text-white bg-rose-500 hover:bg-rose-600 shadow-lg shadow-rose-500/20 active:scale-95 transition">أحمر</button>
+          <button type="button" data-color="blue" class="stroop-btn rounded-2xl py-4 font-bold text-white bg-sky-500 hover:bg-sky-600 shadow-lg shadow-sky-500/20 active:scale-95 transition">أزرق</button>
+          <button type="button" data-color="green" class="stroop-btn rounded-2xl py-4 font-bold text-white bg-emerald-500 hover:bg-emerald-600 shadow-lg shadow-emerald-500/20 active:scale-95 transition">أخضر</button>
+          <button type="button" data-color="yellow" class="stroop-btn rounded-2xl py-4 font-bold text-slate-900 bg-amber-400 hover:bg-amber-500 shadow-lg shadow-amber-400/20 active:scale-95 transition">أصفر</button>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 5: SCIENCE & ANALYTICS ==================== -->
+      <section id="view-science" class="app-view pos-next" data-view="science">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-base font-bold">التحليل العلمي والإحصائيات</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">مقارنة أدائك بالمعايير العلمية (الأقل أسرع)</p>
+          </div>
+          <button id="openResetModalBtn" type="button"
+            class="px-2.5 py-1.5 rounded-xl glass-card text-[11px] font-bold text-rose-500 dark:text-rose-400 hover:border-rose-400/40 active:scale-95 transition">
+            تصفير
+          </button>
+        </div>
+
+        <!-- Chart Card -->
+        <div class="glass-card rounded-2xl p-3.5 mb-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold flex items-center gap-1.5">
+              <i data-lucide="bar-chart-2" class="w-4 h-4 text-cyan-400"></i>
+              مقارنة سرعة الاستجابة (مللي ثانية)
+            </span>
+            <span id="chartUserTag" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400">جرّب اختبار الاستجابة</span>
+          </div>
+          <div class="relative h-56 w-full">
+            <canvas id="benchmarkChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Expandable Scientific Fact Cards -->
+        <h3 class="text-xs font-bold text-slate-500 dark:text-slate-400 mb-2 px-1">حقائق علمية موثّقة</h3>
+        <div class="space-y-2.5">
+          <!-- Fact 1 -->
+          <div class="fact-card glass-card rounded-2xl overflow-hidden open">
+            <button type="button" class="fact-toggle w-full p-3.5 flex items-center justify-between text-right gap-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center shrink-0">
+                  <i data-lucide="activity" class="w-4 h-4"></i>
+                </div>
+                <span class="text-xs font-bold">سرعة الإشارات العصبية: 80–120 م/ث</span>
+              </div>
+              <i data-lucide="chevron-down" class="fact-chevron w-4 h-4 text-slate-400 shrink-0"></i>
+            </button>
+            <div class="fact-body">
+              <div class="fact-inner px-3.5 pb-3.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                تنتقل الإشارات العصبية عبر المحاور المغلّفة بالمايلين بسرعة تصل إلى <strong class="text-slate-700 dark:text-slate-200">80 إلى 120 متراً في الثانية</strong>، بينما تبلغ في أعصاب الذراعين نحو 50–65 م/ث، وتنخفض إلى 0.5–2 م/ث فقط في ألياف الألم غير المغلّفة.
+              </div>
+            </div>
+          </div>
+
+          <!-- Fact 2 -->
+          <div class="fact-card glass-card rounded-2xl overflow-hidden">
+            <button type="button" class="fact-toggle w-full p-3.5 flex items-center justify-between text-right gap-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-violet-500/15 text-violet-400 flex items-center justify-center shrink-0">
+                  <i data-lucide="layers" class="w-4 h-4"></i>
+                </div>
+                <span class="text-xs font-bold">قانون ميلر للذاكرة القصيرة (7 ± 2)</span>
+              </div>
+              <i data-lucide="chevron-down" class="fact-chevron w-4 h-4 text-slate-400 shrink-0"></i>
+            </button>
+            <div class="fact-body">
+              <div class="fact-inner px-3.5 pb-3.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                أثبت عالم النفس جورج ميلر عام 1956 أن الذاكرة قصيرة المدى تحتفظ بمتوسط <strong class="text-slate-700 dark:text-slate-200">5 إلى 9 عناصر</strong> لمدة تقارب 15–30 ثانية دون تكرار. ويمكن رفع هذه السعة بتقنية <strong>التجزئة (Chunking)</strong> مثل تقسيم أرقام الجوال لمجموعات.
+              </div>
+            </div>
+          </div>
+
+          <!-- Fact 3 -->
+          <div class="fact-card glass-card rounded-2xl overflow-hidden">
+            <button type="button" class="fact-toggle w-full p-3.5 flex items-center justify-between text-right gap-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+                  <i data-lucide="timer" class="w-4 h-4"></i>
+                </div>
+                <span class="text-xs font-bold">الحد الفسيولوجي للاستجابة (100 ms)</span>
+              </div>
+              <i data-lucide="chevron-down" class="fact-chevron w-4 h-4 text-slate-400 shrink-0"></i>
+            </button>
+            <div class="fact-body">
+              <div class="fact-inner px-3.5 pb-3.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                أسرع استجابة بصرية موثّقة مخبرياً تبلغ نحو <strong class="text-slate-700 dark:text-slate-200">100–120 مللي ثانية</strong>. ويُحسب أي انطلاق أسرع من 100 مللي ثانية في مسابقات ألعاب القوى الدولية "انطلاقاً خاطئاً" لاستحالة معالجة الإشارة وتنفيذ الحركة في وقت أقل.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Floating Bottom Navigation -->
+    <nav class="bottom-nav rounded-2xl p-1.5 grid grid-cols-5 items-center" aria-label="التنقل الرئيسي">
+      <button type="button" data-nav="home" class="nav-btn nav-active flex flex-col items-center justify-center py-2 text-slate-500 dark:text-slate-400">
+        <span class="nav-pill"></span>
+        <i data-lucide="home" class="w-5 h-5"></i>
+        <span class="text-[10px] font-bold mt-0.5">الرئيسية</span>
+      </button>
+      <button type="button" data-nav="reaction" class="nav-btn flex flex-col items-center justify-center py-2 text-slate-500 dark:text-slate-400">
+        <span class="nav-pill"></span>
+        <i data-lucide="zap" class="w-5 h-5"></i>
+        <span class="text-[10px] font-bold mt-0.5">الاستجابة</span>
+      </button>
+      <button type="button" data-nav="memory" class="nav-btn flex flex-col items-center justify-center py-2 text-slate-500 dark:text-slate-400">
+        <span class="nav-pill"></span>
+        <i data-lucide="grid-3x3" class="w-5 h-5"></i>
+        <span class="text-[10px] font-bold mt-0.5">الذاكرة</span>
+      </button>
+      <button type="button" data-nav="stroop" class="nav-btn flex flex-col items-center justify-center py-2 text-slate-500 dark:text-slate-400">
+        <span class="nav-pill"></span>
+        <i data-lucide="eye" class="w-5 h-5"></i>
+        <span class="text-[10px] font-bold mt-0.5">ستروب</span>
+      </button>
+      <button type="button" data-nav="science" class="nav-btn flex flex-col items-center justify-center py-2 text-slate-500 dark:text-slate-400">
+        <span class="nav-pill"></span>
+        <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+        <span class="text-[10px] font-bold mt-0.5">التحليل</span>
+      </button>
+    </nav>
+
+    <!-- In-App Reset Confirmation Modal -->
+    <div id="resetModal" class="modal-overlay fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="modal-box glass-card rounded-3xl p-5 max-w-xs w-full text-center">
+        <div class="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-500 flex items-center justify-center mx-auto mb-3">
+          <i data-lucide="trash-2" class="w-6 h-6"></i>
+        </div>
+        <h3 class="text-sm font-bold mb-1">تصفير جميع الإحصائيات؟</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">سيتم مسح نتائج الاستجابة والذاكرة وتحدي ستروب المحفوظة على هذا الجهاز.</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="cancelResetBtn" type="button" class="py-2.5 rounded-xl glass-card text-xs font-bold active:scale-95 transition">إلغاء</button>
+          <button id="confirmResetBtn" type="button" class="py-2.5 rounded-xl bg-rose-500 text-white text-xs font-bold active:scale-95 transition">نعم، صفّر</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ==================== STATE & STORAGE ====================
+      const STORAGE_KEY = 'neurolab_v1_state';
+      const VIEW_ORDER = ['home', 'reaction', 'memory', 'stroop', 'science'];
+      const VIEW_META = {
+        home: { title: 'NeuroLab', subtitle: 'مختبر الدماغ وسرعة البديهة' },
+        reaction: { title: 'سرعة الاستجابة', subtitle: 'قياس زمن ردة الفعل البصرية' },
+        memory: { title: 'الذاكرة الرقمية', subtitle: 'اختبار سعة الذاكرة القصيرة' },
+        stroop: { title: 'تحدي ستروب', subtitle: 'اختبار التداخل المعرفي والتركيز' },
+        science: { title: 'التحليل العلمي', subtitle: 'مقارنة أدائك بالمتوسط البشري' }
+      };
+
+      let state = {
+        activeView: 'home',
+        transitionMode: 'slide',
+        theme: 'dark',
+        soundEnabled: true,
+        stats: {
+          reactionHistory: [],
+          bestReaction: null,
+          bestMemoryDigits: null,
+          bestStroopScore: null,
+          totalTests: 0
+        }
+      };
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed.theme === 'light' || parsed.theme === 'dark') state.theme = parsed.theme;
+            if (['slide', 'zoom', 'fade'].includes(parsed.transitionMode)) state.transitionMode = parsed.transitionMode;
+            if (typeof parsed.soundEnabled === 'boolean') state.soundEnabled = parsed.soundEnabled;
+            if (parsed.stats && typeof parsed.stats === 'object') {
+              state.stats = Object.assign(state.stats, parsed.stats);
+            }
+          }
+        } catch (e) { /* storage unavailable in sandbox */ }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            theme: state.theme,
+            transitionMode: state.transitionMode,
+            soundEnabled: state.soundEnabled,
+            stats: state.stats
+          }));
+        } catch (e) { /* ignore */ }
+      }
+
+      // ==================== WEB AUDIO SYNTHESIZER ====================
+      let audioCtx = null;
+      function getAudioCtx() {
+        if (!state.soundEnabled) return null;
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) audioCtx = new Ctx();
+          }
+          if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+          return audioCtx;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function playTone(freq, duration, type, volume) {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        try {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type || 'sine';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime);
+          gain.gain.setValueAtTime(volume || 0.08, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + duration);
+        } catch (e) { /* ignore audio errors */ }
+      }
+
+      const sfx = {
+        tap: () => playTone(520, 0.045, 'sine', 0.05),
+        go: () => playTone(880, 0.14, 'triangle', 0.1),
+        success: () => {
+          playTone(587.33, 0.09, 'sine', 0.08);
+          setTimeout(() => playTone(880, 0.14, 'sine', 0.08), 80);
+        },
+        error: () => playTone(190, 0.18, 'sawtooth', 0.06)
+      };
+
+      // ==================== DOM REFERENCES ====================
+      const appShell = document.getElementById('appShell');
+      const headerBackBtn = document.getElementById('headerBackBtn');
+      const brandBadge = document.getElementById('brandBadge');
+      const headerTitle = document.getElementById('headerTitle');
+      const headerSubtitle = document.getElementById('headerSubtitle');
+      const soundToggleBtn = document.getElementById('soundToggleBtn');
+      const themeToggleBtn = document.getElementById('themeToggleBtn');
+
+      // ==================== NAVIGATION & TRANSITIONS ====================
+      function navigateTo(targetView, skipSound) {
+        if (!VIEW_ORDER.includes(targetView) || targetView === state.activeView) return;
+        if (!skipSound) sfx.tap();
+
+        // Clean up active game timers when leaving views
+        cleanupReaction();
+        cleanupMemoryTimers();
+        cleanupStroopTimer();
+
+        const oldIdx = VIEW_ORDER.indexOf(state.activeView);
+        const newIdx = VIEW_ORDER.indexOf(targetView);
+
+        VIEW_ORDER.forEach((v, idx) => {
+          const el = document.getElementById('view-' + v);
+          if (!el) return;
+          el.classList.remove('view-active', 'pos-next', 'pos-prev');
+          if (v === targetView) {
+            el.classList.add('view-active');
+            el.scrollTop = 0;
+          } else if (idx < newIdx) {
+            el.classList.add('pos-prev');
+          } else {
+            el.classList.add('pos-next');
+          }
+        });
+
+        state.activeView = targetView;
+
+        // Update Header
+        const meta = VIEW_META[targetView];
+        headerTitle.textContent = meta.title;
+        headerSubtitle.textContent = meta.subtitle;
+        if (targetView === 'home') {
+          headerBackBtn.classList.add('hidden');
+          brandBadge.classList.remove('hidden');
+        } else {
+          headerBackBtn.classList.remove('hidden');
+          brandBadge.classList.add('hidden');
+        }
+
+        // Update Bottom Nav Active State
+        document.querySelectorAll('.nav-btn').forEach((btn) => {
+          const isMatch = btn.getAttribute('data-nav') === targetView;
+          btn.classList.toggle('nav-active', isMatch);
+        });
+
+        if (targetView === 'science') {
+          renderBenchmarkChart();
+        }
+      }
+
+      function setTransitionMode(mode) {
+        state.transitionMode = mode;
+        appShell.classList.remove('mode-slide', 'mode-zoom', 'mode-fade');
+        appShell.classList.add('mode-' + mode);
+        document.querySelectorAll('.trans-pill').forEach((pill) => {
+          const active = pill.getAttribute('data-transition') === mode;
+          pill.className = active
+            ? 'trans-pill px-2.5 py-1 rounded-lg text-[11px] font-bold transition bg-cyan-500 text-white shadow'
+            : 'trans-pill px-2.5 py-1 rounded-lg text-[11px] font-bold transition text-slate-500 dark:text-slate-400';
+        });
+        saveState();
+      }
+
+      function applyTheme() {
+        const isDark = state.theme === 'dark';
+        document.documentElement.classList.toggle('dark', isDark);
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', isDark ? '#070B14' : '#F1F5F9');
+        themeToggleBtn.innerHTML = isDark
+          ? '<i data-lucide="sun" class="w-4 h-4"></i>'
+          : '<i data-lucide="moon" class="w-4 h-4"></i>';
+        if (window.lucide) lucide.createIcons();
+        if (state.activeView === 'science') renderBenchmarkChart();
+      }
+
+      function applySoundIcon() {
+        soundToggleBtn.innerHTML = state.soundEnabled
+          ? '<i data-lucide="volume-2" class="w-4 h-4"></i>'
+          : '<i data-lucide="volume-x" class="w-4 h-4 text-rose-400"></i>';
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function updateHomeSummary() {
+        const s = state.stats;
+        document.getElementById('homeBestReaction').textContent = s.bestReaction !== null ? s.bestReaction + ' ms' : '—';
+        document.getElementById('homeBestMemory').textContent = s.bestMemoryDigits !== null ? s.bestMemoryDigits + ' خانات' : '—';
+        document.getElementById('homeBestStroop').textContent = s.bestStroopScore !== null ? s.bestStroopScore + ' نقطة' : '—';
+        document.getElementById('homeTestsBadge').textContent = s.totalTests + ' اختبارات';
+      }
+
+      // ==================== MODULE 1: REACTION TEST ====================
+      let reactionState = 'idle'; // idle | waiting | ready | early | result
+      let reactionTimer = null;
+      let reactionStartTs = 0;
+
+      const reactionPad = document.getElementById('reactionPad');
+      const reactionMainText = document.getElementById('reactionMainText');
+      const reactionSubText = document.getElementById('reactionSubText');
+      const reactionTierBadge = document.getElementById('reactionTierBadge');
+      const reactionChips = document.getElementById('reactionChips');
+      const reactionAvgText = document.getElementById('reactionAvgText');
+
+      function cleanupReaction() {
+        if (reactionTimer) {
+          clearTimeout(reactionTimer);
+          reactionTimer = null;
+        }
+        if (reactionState === 'waiting' || reactionState === 'ready') {
+          setReactionVisual('idle');
+        }
+      }
+
+      function classifyReaction(ms) {
+        if (ms < 150) return { label: 'استثنائي — قرب الحد الفسيولوجي!', cls: 'bg-cyan-400/25 text-white' };
+        if (ms < 200) return { label: 'ممتاز — بمستوى الرياضيين والمحترفين', cls: 'bg-emerald-400/25 text-white' };
+        if (ms <= 250) return { label: 'فوق المتوسط البشري', cls: 'bg-teal-400/25 text-white' };
+        if (ms <= 300) return { label: 'ضمن النطاق الطبيعي (200–300 ms)', cls: 'bg-amber-400/25 text-white' };
+        return { label: 'أبطأ قليلاً — جرّب بتركيز أعلى', cls: 'bg-rose-400/25 text-white' };
+      }
+
+      function setReactionVisual(mode, ms) {
+        reactionState = mode;
+        reactionPad.className = 'reaction-pad w-full h-72 rounded-3xl flex flex-col items-center justify-center p-6 text-center text-white shadow-xl border border-white/15';
+        reactionTierBadge.classList.add('hidden');
+
+        if (mode === 'idle') {
+          reactionPad.classList.add('bg-gradient-to-br', 'from-indigo-600', 'to-cyan-600');
+          reactionMainText.textContent = 'اضغط للبدء';
+          reactionSubText.textContent = 'سيظهر اللون الأحمر أولاً، انتظر حتى يتحول للأخضر ثم اضغط بأسرع ما يمكن.';
+        } else if (mode === 'waiting') {
+          reactionPad.classList.add('bg-gradient-to-br', 'from-rose-600', 'to-red-700');
+          reactionMainText.textContent = 'انتظر الأخضر...';
+          reactionSubText.textContent = 'لا تضغط قبل تغيّر اللون';
+        } else if (mode === 'ready') {
+          reactionPad.classList.add('bg-gradient-to-br', 'from-emerald-500', 'to-green-600');
+          reactionMainText.textContent = 'اضغط الآن!';
+          reactionSubText.textContent = 'بأسرع ما يمكن!';
+        } else if (mode === 'early') {
+          reactionPad.classList.add('bg-gradient-to-br', 'from-amber-500', 'to-orange-600');
+          reactionMainText.textContent = 'ضغطت مبكراً جداً!';
+          reactionSubText.textContent = 'اضغط هنا للمحاولة مرة أخرى بهدوء.';
+        } else if (mode === 'result') {
+          reactionPad.classList.add('bg-gradient-to-br', 'from-sky-600', 'to-indigo-700');
+          reactionMainText.textContent = ms + ' ms';
+          reactionSubText.textContent = 'اضغط في أي مكان لبدء محاولة جديدة';
+          const tier = classifyReaction(ms);
+          reactionTierBadge.textContent = tier.label;
+          reactionTierBadge.className = 'mt-3 px-3 py-1 rounded-full text-xs font-bold backdrop-blur-sm ' + tier.cls;
+        }
+      }
+
+      function renderReactionHistory() {
+        const hist = state.stats.reactionHistory;
+        if (!hist.length) {
+          reactionAvgText.textContent = '—';
+          reactionChips.innerHTML = '<span class="text-xs text-slate-400">لم تُسجّل محاولات بعد — ابدأ الآن!</span>';
+          return;
+        }
+        const avg = Math.round(hist.reduce((a, b) => a + b, 0) / hist.length);
+        reactionAvgText.textContent = avg + ' ms';
+        reactionChips.innerHTML = hist.slice(-5).reverse().map((val, idx) => {
+          const isBest = val === state.stats.bestReaction;
+          return `<span class="px-2.5 py-1 rounded-lg font-mono text-xs font-bold ${isBest ? 'bg-emerald-500/20 text-emerald-500 dark:text-emerald-300 border border-emerald-500/30' : 'bg-slate-500/15 text-slate-600 dark:text-slate-300'}">${val} ms${isBest ? ' ★' : ''}</span>`;
+        }).join('');
+      }
+
+      function handleReactionTap() {
+        if (reactionState === 'idle' || reactionState === 'early' || reactionState === 'result') {
+          sfx.tap();
+          setReactionVisual('waiting');
+          const delay = 1500 + Math.random() * 2700;
+          reactionTimer = setTimeout(() => {
+            reactionTimer = null;
+            reactionStartTs = performance.now();
+            sfx.go();
+            setReactionVisual('ready');
+          }, delay);
+        } else if (reactionState === 'waiting') {
+          clearTimeout(reactionTimer);
+          reactionTimer = null;
+          sfx.error();
+          setReactionVisual('early');
+        } else if (reactionState === 'ready') {
+          const elapsed = Math.max(1, Math.round(performance.now() - reactionStartTs));
+          sfx.success();
+          state.stats.reactionHistory.push(elapsed);
+          if (state.stats.reactionHistory.length > 20) state.stats.reactionHistory.shift();
+          if (state.stats.bestReaction === null || elapsed < state.stats.bestReaction) {
+            state.stats.bestReaction = elapsed;
+          }
+          state.stats.totalTests += 1;
+          saveState();
+          updateHomeSummary();
+          renderReactionHistory();
+          setReactionVisual('result', elapsed);
+        }
+      }
+
+      reactionPad.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        handleReactionTap();
+      });
+
+      // ==================== MODULE 2: MEMORY SPAN ====================
+      let memLevel = 1;
+      let memTarget = '';
+      let memInput = '';
+      let memTimer = null;
+      let memStage = 'idle'; // idle | showing | input | feedback
+
+      const memLevelLabel = document.getElementById('memoryLevelLabel');
+      const memIdle = document.getElementById('memoryIdleState');
+      const memShow = document.getElementById('memoryShowState');
+      const memInputBox = document.getElementById('memoryInputState');
+      const memFeedback = document.getElementById('memoryFeedbackState');
+      const memTargetDisplay = document.getElementById('memoryTargetDisplay');
+      const memProgressBar = document.getElementById('memoryProgressBar');
+      const memUserDisplay = document.getElementById('memoryUserDisplay');
+      const memExpectedLen = document.getElementById('memoryExpectedLen');
+      const memKeypad = document.getElementById('memoryKeypad');
+      const memActionBtn = document.getElementById('memoryActionBtn');
+
+      function cleanupMemoryTimers() {
+        if (memTimer) {
+          clearTimeout(memTimer);
+          memTimer = null;
+        }
+      }
+
+      function setMemoryStage(stage) {
+        memStage = stage;
+        memIdle.classList.toggle('hidden', stage !== 'idle');
+        memShow.classList.toggle('hidden', stage !== 'showing');
+        memInputBox.classList.toggle('hidden', stage !== 'input');
+        memFeedback.classList.toggle('hidden', stage !== 'feedback');
+        const keypadEnabled = stage === 'input';
+        memKeypad.classList.toggle('opacity-40', !keypadEnabled);
+        memKeypad.classList.toggle('pointer-events-none', !keypadEnabled);
+      }
+
+      function startMemoryRound(level) {
+        cleanupMemoryTimers();
+        memLevel = level;
+        memLevelLabel.textContent = String(memLevel);
+        const len = memLevel + 2; // Level 1 => 3 digits
+        let num = '';
+        for (let i = 0; i < len; i++) {
+          num += Math.floor(Math.random() * 10);
+        }
+        memTarget = num;
+        memInput = '';
+        memTargetDisplay.textContent = num;
+        memExpectedLen.textContent = String(len);
+        setMemoryStage('showing');
+
+        const durationMs = 1700 + len * 380;
+        memProgressBar.style.transition = 'none';
+        memProgressBar.style.width = '100%';
+        void memProgressBar.offsetWidth;
+        memProgressBar.style.transition = `width ${durationMs}ms linear`;
+        memProgressBar.style.width = '0%';
+
+        memTimer = setTimeout(() => {
+          memTimer = null;
+          renderMemoryInput();
+          setMemoryStage('input');
+        }, durationMs);
+      }
+
+      function renderMemoryInput() {
+        if (!memInput.length) {
+          memUserDisplay.innerHTML = '<span class="text-slate-400 text-base font-sans tracking-normal">...</span>';
+        } else {
+          memUserDisplay.textContent = memInput;
+        }
+      }
+
+      function submitMemoryAnswer() {
+        if (memStage !== 'input' || !memInput.length) return;
+        const isCorrect = memInput === memTarget;
+        const badge = document.getElementById('memoryFeedbackBadge');
+        const compareBox = document.getElementById('memoryCompareBox');
+        const sciNote = document.getElementById('memoryScientificNote');
+
+        if (isCorrect) {
+          sfx.success();
+          const digits = memTarget.length;
+          if (state.stats.bestMemoryDigits === null || digits > state.stats.bestMemoryDigits) {
+            state.stats.bestMemoryDigits = digits;
+          }
+          state.stats.totalTests += 1;
+          saveState();
+          updateHomeSummary();
+
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold mb-2 bg-emerald-500/20 text-emerald-500 dark:text-emerald-300';
+          badge.textContent = `إجابة صحيحة! (${digits} خانات)`;
+          compareBox.innerHTML = `<div class="font-mono text-base font-bold text-emerald-500 dark:text-emerald-400" dir="ltr">${memTarget}</div>`;
+          sciNote.textContent = digits >= 7
+            ? 'أنت ضمن أو أعلى من متوسط قانون ميلر (7 ± 2 خانات)!'
+            : 'أحسنت! استعد للمستوى التالي بزيادة خانة إضافية.';
+          memActionBtn.textContent = 'المستوى التالي';
+          memActionBtn.dataset.next = String(memLevel + 1);
+        } else {
+          sfx.error();
+          state.stats.totalTests += 1;
+          saveState();
+          updateHomeSummary();
+
+          const reached = memLevel > 1 ? memLevel + 1 : 0;
+          badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold mb-2 bg-rose-500/20 text-rose-500 dark:text-rose-300';
+          badge.textContent = 'توقفت عند ' + memTarget.length + ' خانات';
+          compareBox.innerHTML = `
+            <div class="flex items-center justify-center gap-2"><span class="text-slate-400">الصحيح:</span><span class="font-mono font-bold text-emerald-500" dir="ltr">${memTarget}</span></div>
+            <div class="flex items-center justify-center gap-2"><span class="text-slate-400">إجابتك:</span><span class="font-mono font-bold text-rose-500" dir="ltr">${memInput}</span></div>
+          `;
+          sciNote.textContent = reached >= 7
+            ? `ذاكرة قوية! حفظت ${reached} خانات، وهو ضمن النطاق الممتاز لقانون ميلر (5–9 خانات).`
+            : `متوسط الذاكرة القصيرة للبشر 5–9 خانات. جرّب تقسيم الرقم إلى مجموعات (التجزئة) لتتذكر أكثر!`;
+          memActionBtn.textContent = 'إعادة من المستوى 1';
+          memActionBtn.dataset.next = '1';
+        }
+        setMemoryStage('feedback');
+      }
+
+      document.getElementById('memoryStartBtn').addEventListener('click', () => {
+        sfx.tap();
+        startMemoryRound(1);
+      });
+
+      memActionBtn.addEventListener('click', () => {
+        sfx.tap();
+        const nextLvl = parseInt(memActionBtn.dataset.next || '1', 10);
+        startMemoryRound(nextLvl);
+      });
+
+      document.querySelectorAll('.key-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (memStage !== 'input') return;
+          if (memInput.length < memTarget.length + 2) {
+            sfx.tap();
+            memInput += btn.getAttribute('data-digit');
+            renderMemoryInput();
+          }
+        });
+      });
+
+      document.getElementById('memoryBackspaceBtn').addEventListener('click', () => {
+        if (memStage !== 'input' || !memInput.length) return;
+        sfx.tap();
+        memInput = memInput.slice(0, -1);
+        renderMemoryInput();
+      });
+
+      document.getElementById('memorySubmitBtn').addEventListener('click', submitMemoryAnswer);
+
+      // ==================== MODULE 3: STROOP FOCUS ====================
+      const STROOP_COLORS = [
+        { key: 'red', label: 'أحمر', hex: '#F43F5E' },
+        { key: 'blue', label: 'أزرق', hex: '#38BDF8' },
+        { key: 'green', label: 'أخضر', hex: '#10B981' },
+        { key: 'yellow', label: 'أصفر', hex: '#FBBF24' }
+      ];
+
+      let stroopActive = false;
+      let stroopTimeLeft = 20;
+      let stroopScore = 0;
+      let stroopAttempts = 0;
+      let stroopStreak = 0;
+      let stroopCurrentInk = 'blue';
+      let stroopInterval = null;
+
+      const stroopIdle = document.getElementById('stroopIdleState');
+      const stroopPlay = document.getElementById('stroopPlayState');
+      const stroopResult = document.getElementById('stroopResultState');
+      const stroopTimerEl = document.getElementById('stroopTimer');
+      const stroopScoreEl = document.getElementById('stroopScore');
+      const stroopTimeBar = document.getElementById('stroopTimeBar');
+      const stroopWordEl = document.getElementById('stroopWord');
+      const stroopStreakBadge = document.getElementById('stroopStreakBadge');
+      const stroopChoices = document.getElementById('stroopChoices');
+
+      function cleanupStroopTimer() {
+        if (stroopInterval) {
+          clearInterval(stroopInterval);
+          stroopInterval = null;
+        }
+        if (stroopActive) {
+          stroopActive = false;
+          stroopIdle.classList.remove('hidden');
+          stroopPlay.classList.add('hidden');
+          stroopResult.classList.add('hidden');
+          stroopChoices.classList.add('opacity-40', 'pointer-events-none');
+          stroopTimerEl.textContent = '20';
+          stroopScoreEl.textContent = '0';
+        }
+      }
+
+      function nextStroopPrompt() {
+        const wordObj = STROOP_COLORS[Math.floor(Math.random() * STROOP_COLORS.length)];
+        const otherColors = STROOP_COLORS.filter((c) => c.key !== wordObj.key);
+        const inkObj = otherColors[Math.floor(Math.random() * otherColors.length)];
+        stroopCurrentInk = inkObj.key;
+        stroopWordEl.textContent = wordObj.label;
+        stroopWordEl.style.color = inkObj.hex;
+        stroopWordEl.style.transform = 'scale(0.86)';
+        requestAnimationFrame(() => {
+          stroopWordEl.style.transform = 'scale(1)';
+        });
+      }
+
+      function startStroop() {
+        cleanupStroopTimer();
+        sfx.tap();
+        stroopActive = true;
+        stroopTimeLeft = 20;
+        stroopScore = 0;
+        stroopAttempts = 0;
+        stroopStreak = 0;
+        stroopTimerEl.textContent = '20';
+        stroopScoreEl.textContent = '0';
+        stroopStreakBadge.textContent = 'سلسلة صحيحة: 0';
+        stroopTimeBar.style.width = '100%';
+
+        stroopIdle.classList.add('hidden');
+        stroopResult.classList.add('hidden');
+        stroopPlay.classList.remove('hidden');
+        stroopChoices.classList.remove('opacity-40', 'pointer-events-none');
+
+        nextStroopPrompt();
+
+        stroopInterval = setInterval(() => {
+          stroopTimeLeft -= 1;
+          stroopTimerEl.textContent = String(Math.max(0, stroopTimeLeft));
+          stroopTimeBar.style.width = (Math.max(0, stroopTimeLeft) / 20 * 100) + '%';
+          if (stroopTimeLeft <= 0) {
+            finishStroop();
+          }
+        }, 1000);
+      }
+
+      function finishStroop() {
+        clearInterval(stroopInterval);
+        stroopInterval = null;
+        stroopActive = false;
+        sfx.success();
+
+        const acc = stroopAttempts > 0 ? Math.round((stroopScore / stroopAttempts) * 100) : 0;
+        if (state.stats.bestStroopScore === null || stroopScore > state.stats.bestStroopScore) {
+          state.stats.bestStroopScore = stroopScore;
+        }
+        state.stats.totalTests += 1;
+        saveState();
+        updateHomeSummary();
+
+        document.getElementById('stroopFinalScore').textContent = stroopScore + ' نقطة';
+        document.getElementById('stroopAccuracyText').textContent = `الدقة: ${acc}% (${stroopScore} من ${stroopAttempts})`;
+        stroopPlay.classList.add('hidden');
+        stroopResult.classList.remove('hidden');
+        stroopChoices.classList.add('opacity-40', 'pointer-events-none');
+      }
+
+      document.getElementById('stroopStartBtn').addEventListener('click', startStroop);
+      document.getElementById('stroopRestartBtn').addEventListener('click', startStroop);
+
+      document.querySelectorAll('.stroop-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (!stroopActive) return;
+          const chosen = btn.getAttribute('data-color');
+          stroopAttempts += 1;
+          if (chosen === stroopCurrentInk) {
+            stroopScore += 1;
+            stroopStreak += 1;
+            sfx.tap();
+          } else {
+            stroopStreak = 0;
+            sfx.error();
+          }
+          stroopScoreEl.textContent = String(stroopScore);
+          stroopStreakBadge.textContent = 'سلسلة صحيحة: ' + stroopStreak;
+          nextStroopPrompt();
+        });
+      });
+
+      // ==================== MODULE 4: SCIENCE CHART & FACTS ====================
+      let benchmarkChart = null;
+
+      function renderBenchmarkChart() {
+        const canvas = document.getElementById('benchmarkChart');
+        if (!canvas || !window.Chart) return;
+
+        const isDark = state.theme === 'dark';
+        const textColor = isDark ? '#CBD5E1' : '#334155';
+        const gridColor = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(15,23,42,0.08)';
+
+        const labels = ['الحد المخبري', 'محترفو الألعاب', 'الشباب (10-19)', 'المتوسط البشري', 'متوسط الإنترنت'];
+        const values = [120, 180, 210, 250, 273];
+        const colors = ['#06B6D4', '#8B5CF6', '#3B82F6', '#64748B', '#475569'];
+
+        const userTag = document.getElementById('chartUserTag');
+        if (state.stats.bestReaction !== null) {
+          labels.unshift('أفضل نتيجة لك');
+          values.unshift(state.stats.bestReaction);
+          colors.unshift('#10B981');
+          userTag.textContent = 'أفضلك: ' + state.stats.bestReaction + ' ms';
+          userTag.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 dark:text-emerald-300 font-bold font-mono';
+        } else {
+          userTag.textContent = 'جرّب اختبار الاستجابة';
+          userTag.className = 'text-[10px] px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400';
+        }
+
+        if (benchmarkChart) {
+          benchmarkChart.destroy();
+          benchmarkChart = null;
+        }
+
+        benchmarkChart = new Chart(canvas.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: labels,
+            datasets: [{
+              label: 'الاستجابة (ms)',
+              data: values,
+              backgroundColor: colors,
+              borderRadius: 8,
+              barThickness: 18
+            }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                rtl: true,
+                callbacks: {
+                  label: (ctx) => ctx.parsed.x + ' مللي ثانية'
+                }
+              }
+            },
+            scales: {
+              x: {
+                beginAtZero: true,
+                max: Math.max(320, ...values) + 20,
+                ticks: { color: textColor, font: { size: 10 } },
+                grid: { color: gridColor }
+              },
+              y: {
+                ticks: { color: textColor, font: { size: 11, weight: '600' } },
+                grid: { display: false }
+              }
+            }
+          }
+        });
+      }
+
+      // Fact Accordions
+      document.querySelectorAll('.fact-toggle').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          sfx.tap();
+          const card = btn.closest('.fact-card');
+          if (card) card.classList.toggle('open');
+        });
+      });
+
+      // Reset Modal
+      const resetModal = document.getElementById('resetModal');
+      document.getElementById('openResetModalBtn').addEventListener('click', () => {
+        sfx.tap();
+        resetModal.classList.add('show');
+      });
+      document.getElementById('cancelResetBtn').addEventListener('click', () => {
+        sfx.tap();
+        resetModal.classList.remove('show');
+      });
+      resetModal.addEventListener('click', (e) => {
+        if (e.target === resetModal) resetModal.classList.remove('show');
+      });
+      document.getElementById('confirmResetBtn').addEventListener('click', () => {
+        sfx.tap();
+        state.stats = {
+          reactionHistory: [],
+          bestReaction: null,
+          bestMemoryDigits: null,
+          bestStroopScore: null,
+          totalTests: 0
+        };
+        saveState();
+        updateHomeSummary();
+        renderReactionHistory();
+        renderBenchmarkChart();
+        resetModal.classList.remove('show');
+      });
+
+      // ==================== GLOBAL EVENT BINDINGS ====================
+      document.querySelectorAll('[data-nav]').forEach((el) => {
+        el.addEventListener('click', () => {
+          navigateTo(el.getAttribute('data-nav'));
+        });
+      });
+
+      headerBackBtn.addEventListener('click', () => navigateTo('home'));
+
+      document.querySelectorAll('.trans-pill').forEach((pill) => {
+        pill.addEventListener('click', () => {
+          sfx.tap();
+          setTransitionMode(pill.getAttribute('data-transition'));
+        });
+      });
+
+      themeToggleBtn.addEventListener('click', () => {
+        sfx.tap();
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        saveState();
+        applyTheme();
+      });
+
+      soundToggleBtn.addEventListener('click', () => {
+        state.soundEnabled = !state.soundEnabled;
+        if (state.soundEnabled) sfx.tap();
+        saveState();
+        applySoundIcon();
+      });
+
+      // Keyboard Support for Desktop Testing
+      window.addEventListener('keydown', (e) => {
+        if (state.activeView === 'reaction' && e.code === 'Space') {
+          e.preventDefault();
+          handleReactionTap();
+        } else if (state.activeView === 'memory' && memStage === 'input') {
+          if (e.key >= '0' && e.key <= '9' && memInput.length < memTarget.length + 2) {
+            sfx.tap();
+            memInput += e.key;
+            renderMemoryInput();
+          } else if (e.key === 'Backspace' && memInput.length) {
+            sfx.tap();
+            memInput = memInput.slice(0, -1);
+            renderMemoryInput();
+          } else if (e.key === 'Enter') {
+            submitMemoryAnswer();
+          }
+        }
+      });
+
+      // ==================== INIT ====================
+      loadState();
+      setTransitionMode(state.transitionMode);
+      applyTheme();
+      applySoundIcon();
+      updateHomeSummary();
+      renderReactionHistory();
+      if (window.lucide) lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
