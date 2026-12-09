@@ -1,12 +1,12 @@
 {
-  "name": "NeuroLab — مختبر الدماغ وسرعة البديهة",
+  "name": "NeuroLab — مختبر الإدراك والقياس العصبي",
   "short_name": "NeuroLab",
-  "description": "تطبيق علمي تفاعلي لقياس سرعة الاستجابة والذاكرة والتركيز",
+  "description": "مختبر عصبي تفاعلي يشمل اختبار كورسي للذاكرة المكانية والاستجابة البصرية والذاكرة الرقمية وتأثير ستروب",
   "start_url": "./index.html",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#070B14",
-  "theme_color": "#070B14",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "dir": "rtl",
   "lang": "ar",
   "icons": [
