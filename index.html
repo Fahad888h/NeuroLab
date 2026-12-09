@@ -516,6 +516,13 @@
       transform: translate3d(-50%, 0px, 0);
     }
   </style>
+  <link rel="manifest" href="./manifest.json?v=21" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="NeuroLab" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=21" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png?v=21" />
 </head>
 <body>
   <canvas id="neuralBgCanvas" aria-hidden="true"></canvas>
@@ -3738,6 +3745,13 @@
 
       runCajalSplash();
     })();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
   </script>
 </body>
 </html>

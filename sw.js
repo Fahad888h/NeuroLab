@@ -1,4 +1,4 @@
-const CACHE_NAME = 'neurolab-pwa-v20';
+const CACHE_NAME = 'neurolab-pwa-v21';
 const CORE_ASSETS = [
   './',
   './index.html',
